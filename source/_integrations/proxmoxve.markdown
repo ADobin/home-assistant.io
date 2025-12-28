@@ -1,6 +1,6 @@
 ---
 title: Proxmox VE
-description: Access your ProxmoxVE instance in Home Assistant.
+description: Access your Proxmox VE instance in Home Assistant.
 ha_category:
   - Binary sensor
 ha_release: 0.103
@@ -11,152 +11,91 @@ ha_codeowners:
 ha_domain: proxmoxve
 ha_platforms:
   - binary_sensor
-ha_integration_type: integration
-related:
-  - docs: /docs/configuration/
-    title: Configuration file
-ha_quality_scale: legacy
+ha_integration_type: hub
+ha_config_flow: true
+ha_quality_scale: bronze
 ---
 
-[Proxmox VE](https://www.proxmox.com/en/) is an open-source server virtualization environment. This integration allows you to poll various data from your instance.
+[Proxmox VE](https://www.proxmox.com/en/) is an open-source server virtualization environment. This integration allows you to poll various data from your Proxmox VE instance, including the status of virtual machines (VMs) and LXC containers.
 
-After configuring this {% term integration %}, the binary sensors automatically appear.
+{% include integrations/config_flow.md %}
 
 ## Configuration
 
-{% important %}
-You should have at least one VM or container entry configured within Home Assistant, else this integration won't do anything.
-{% endimportant %}
+During setup, you will need to provide:
 
-To use the `proxmoxve` {% term integration %}, add the following configuration to your {% term "`configuration.yaml`" %} file.
-{% include integrations/restart_ha_after_config_inclusion.md %}
+- **Host**: The IP address or hostname of your Proxmox VE server
+- **Port**: The port number (default: 8006)
+- **Username**: Your Proxmox VE username (without the realm suffix)
+- **Password**: Your Proxmox VE password
+- **Realm**: The authentication realm (default: pam, use pve for Proxmox VE authentication server)
+- **Verify SSL**: Whether to verify SSL certificates (disable for self-signed certificates)
 
-```yaml
-# Example configuration.yaml entry
-proxmoxve:
-  - host: IP_ADDRESS
-    username: USERNAME
-    password: PASSWORD
-    nodes:
-      - node: NODE_NAME
-        vms:
-          - VM_ID
-        containers:
-          - CONTAINER_ID
-```
+After entering your credentials, you will be presented with a list of available virtual machines and containers from all nodes. Select the ones you want to monitor.
 
-{% configuration %}
-host:
-  description: IP address of the Proxmox VE instance. Can include port by appending ":\<port\>".
-  required: true
-  type: string
-port:
-  description: The port number on which Proxmox VE is running.
-  required: false
-  default: 8006
-  type: integer
-verify_ssl:
-  description: Whether to do strict validation on SSL certificates. If you use a self signed SSL certificate you need to set this to false.
-  required: false
-  default: true
-  type: boolean
-username:
-  description: The username used to authenticate. Can include the realm by appending "@\<realm\>".
-  required: true
-  type: string
-password:
-  description: The password used to authenticate.
-  required: true
-  type: string
-realm:
-  description: The authentication realm of the user.
-  required: false
-  default: pam
-  type: string
-nodes:
-  description: List of the Proxmox VE nodes to monitor.
-  required: true
-  type: map
-  keys:
-    node:
-      description: Name of the node
-      required: true
-      type: string
-    vms:
-      description: List of the QEMU VMs to monitor.
-      required: false
-      type: list
-    containers:
-      description: List of the LXC containers to monitor.
-      required: false
-      type: list
-{% endconfiguration %}
+### Changing monitored VMs and containers
 
-Example with multiple VMs, no containers, self-signed certificate and pve realm for the user setup described below:
+To add or remove monitored VMs and containers after initial setup:
 
-```yaml
-proxmoxve:
-  - host: IP_ADDRESS
-    username: USERNAME
-    password: PASSWORD
-    verify_ssl: false
-    realm: pve
-    nodes:
-      - node: NODE_NAME
-        vms:
-          - VM_ID_1
-          - VM_ID_2
-```
+1. Go to **Settings** > **Devices & services**
+2. Find the **Proxmox VE** integration and select **Configure**
+3. Select or deselect the VMs and containers you want to monitor
+4. Select **Submit**
 
 ## Binary sensor
 
-The integration will automatically create a binary sensor for each tracked virtual machine or container. The binary sensor will either be on if the VM's state is running or off if the VM's state is different.
+The integration automatically creates a binary sensor for each tracked virtual machine or container. The binary sensor is **on** when the VM or container is running, and **off** otherwise.
 
-The created sensor will be called `binary_sensor.NODE_NAME_VMNAME_running`.
+The created sensors follow the naming pattern `binary_sensor.<vm_or_container_name>_running`.
 
-## Proxmox Permissions
+## Proxmox VE permissions
 
-To be able to retrieve the status of VMs and containers, the user used to connect must minimally have the `VM.Audit` privilege. Below is a guide to how to configure a new user with the minimum required permissions.
+To retrieve the status of VMs and containers, the user used to connect must minimally have the `VM.Audit` privilege. Below is a guide to configure a new user with the minimum required permissions.
 
-### Create Home Assistant Group
+### Create Home Assistant group
 
-Before creating the user, we need to create a group for the user.
-Privileges can be either applied to Groups or Roles.
+Before creating the user, create a group for the user. Privileges can be applied to either groups or roles.
 
-1. Click `Datacenter`
-2. Open `Permissions` and click `Groups`
-3. Click the `Create` button above all the existing groups
-4. Name the new group (e.g., `HomeAssistant`)
-5. Click `Create`
+1. Select **Datacenter**
+2. Open **Permissions** and select **Groups**
+3. Select the **Create** button above all the existing groups
+4. Name the new group (for example, `HomeAssistant`)
+5. Select **Create**
 
-### Add Group Permissions to all Assets
+### Add group permissions to all assets
 
-For the group to access the VMs we need to grant it the auditor role
+For the group to access the VMs, grant it the auditor role:
 
-1. Click `Datacenter`
-2. Click `Permissions`
-3. Open `Add` and click `Group Permission`
-4. Select "/" for the path
+1. Select **Datacenter**
+2. Select **Permissions**
+3. Open **Add** and select **Group Permission**
+4. Select `/` for the path
 5. Select your Home Assistant group (`HomeAssistant`)
 6. Select the Auditor role (`PVEAuditor`)
-7. Make sure `Propagate` is checked
+7. Make sure **Propagate** is checked
 
-### Create Home Assistant User
+### Create Home Assistant user
 
-Creating a dedicated user for Home Assistant, limited to only to the access just created is the most secure method. These instructions use the `pve` realm for the user. This allows a connection, but ensures that the user is not authenticated for SSH connections. If you use the `pve` realm, just be sure to add `realm: pve` to your configuration.
+Creating a dedicated user for Home Assistant, limited to only the access just created, is the most secure method. These instructions use the `pve` realm for the user. This allows a connection but ensures that the user is not authenticated for SSH connections.
 
 {% important %}
-The Home Assistant user you create must already exist on the Linux system.
+When using the `pve` realm, the Home Assistant user you create does not need to exist on the Linux system.
 {% endimportant %}
 
-1. Click `Datacenter`
-2. Open `Permissions` and click `Users`
-3. Click `Add`
-4. Enter a username (e.g.,`hass`)
-5. Set the realm to "Proxmox VE authentication server"
-6. Enter a secure password (it can be complex as you will only need to copy/paste it into your Home Assistant configuration)
-7. Select the group just created earlier (`HomeAssistant`) to grant access to Proxmox
-8. Ensure `Enabled` is checked and `Expire` is set to "never"
-9. Click `Add`
+1. Select **Datacenter**
+2. Open **Permissions** and select **Users**
+3. Select **Add**
+4. Enter a username (for example, `hass`)
+5. Set the realm to **Proxmox VE authentication server**
+6. Enter a secure password
+7. Select the group created earlier (`HomeAssistant`) to grant access to Proxmox
+8. Ensure **Enabled** is checked and **Expire** is set to **never**
+9. Select **Add**
 
-In your Home Assistant configuration, use `hass@pve` for the username and your chosen password for the password.
+When configuring the integration in Home Assistant, use `hass` for the username, your chosen password, and set the realm to `pve`.
+
+## Removing the integration
+
+This integration follows standard integration removal. No extra steps are required.
+
+{% include integrations/remove_device_service.md %}
